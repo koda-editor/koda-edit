@@ -1,30 +1,32 @@
-# Benchmarks e Validação de Memória do `koda-text`
+# `koda-text` Benchmarks and Memory Validation
 
-Suíte reproduzível de benchmarks, distribuição de latência de cauda, medição de RSS real e validação de zero alocações na heap para o núcleo `koda-text`.
+**English** | [Português](README.pt-BR.md)
 
-## Estrutura
+A reproducible suite of benchmarks, tail latency distribution, real RSS measurement and zero heap allocation checks for the `koda-text` core.
 
-| Arquivo | Ferramenta | Papel |
+## Structure
+
+| File | Tool | Role |
 | :--- | :--- | :--- |
-| `benches/fixtures.rs` | PRNG `SplitMix64` (seed fixa) | Gerador determinístico de fixtures verticais (10k–5M linhas LF/CRLF), linhas gigantes (10/50 MiB), estresse Unicode (ASCII, latim, CJK, emojis ZWJ), arquivo Tier 2 de 520 MiB em disco, trace de 100k edições dispersas e 100 cursores simultâneos |
-| `benches/engine_benchmarks.rs` | `divan` + `AllocProfiler` | Throughput, tempos (fastest/median/mean/slowest) e contagem/bytes de alocação por operação nos 5 eixos arquiteturais |
-| `benches/latency_and_rss.rs` | `hdrhistogram` + API nativa de RSS | Registro de amostras individuais em nanossegundos (**p50, p95, p99, p99.9, max**, nunca promediando percentis) e RSS real do processo antes/depois de abrir e editar 520 MiB no Tier 2 |
-| `tests/dhat_zero_alloc.rs` | `dhat` (`#[global_allocator]`) | Teste de integração garantindo **0 blocos / 0 bytes** alocados na heap em cache quente para `Viewport2D` (`viewport_into`) e conversões `byte_to_point` / `byte_to_point_utf16` |
+| `benches/fixtures.rs` | `SplitMix64` PRNG (fixed seed) | Deterministic generator for vertical fixtures (10k–5M LF/CRLF lines), giant lines (10/50 MiB), Unicode stress (ASCII, Latin, CJK, ZWJ emoji), a 520 MiB Tier 2 file on disk, a trace of 100k scattered edits and 100 simultaneous cursors |
+| `benches/engine_benchmarks.rs` | `divan` + `AllocProfiler` | Throughput, times (fastest/median/mean/slowest) and allocation count/bytes per operation across the 5 architectural axes |
+| `benches/latency_and_rss.rs` | `hdrhistogram` + native RSS API | Individual samples recorded in nanoseconds (**p50, p95, p99, p99.9, max**, never averaging percentiles) and the real RSS of the process before/after opening and editing 520 MiB in Tier 2 |
+| `tests/dhat_zero_alloc.rs` | `dhat` (`#[global_allocator]`) | Integration test that guarantees **0 blocks / 0 bytes** allocated on the heap with a warm cache for `Viewport2D` (`viewport_into`) and the `byte_to_point` / `byte_to_point_utf16` conversions |
 
-## Comandos de Execução
+## Commands
 
 ```bash
-# Suíte completa de benchmarks (divan + HdrHistogram/RSS)
+# Full benchmark suite (divan + HdrHistogram/RSS)
 cargo bench --workspace
 
-# Apenas micro/macro benchmarks divan (com AllocProfiler)
+# Only the divan micro/macro benchmarks (with AllocProfiler)
 cargo bench -p koda-text --bench engine_benchmarks
 
-# Apenas harness de latência de cauda (HdrHistogram) e RSS real em 520 MiB
+# Only the tail latency harness (HdrHistogram) and real RSS on 520 MiB
 cargo bench -p koda-text --bench latency_and_rss
 
-# Validação de zero alocações na heap (dhat)
+# Zero heap allocation check (dhat)
 cargo test -p koda-text --test dhat_zero_alloc
 ```
 
-Os resultados de referência (linha de base v0.1) estão documentados em [`docs/benchmarks/baseline-v0.1.md`](../../../docs/benchmarks/baseline-v0.1.md).
+The reference results (v0.1 baseline) are documented in [`docs/benchmarks/baseline-v0.1.md`](../../../docs/benchmarks/baseline-v0.1.md) (in Portuguese).
