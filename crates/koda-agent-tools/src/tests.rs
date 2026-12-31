@@ -173,7 +173,7 @@ fn mentions_and_search_respect_exclusions_and_output_caps() {
 #[test]
 fn commands_are_argument_vectors_from_a_small_allowlist() {
     let allowed = call("run_command", json!({"program":"cargo","args":["check"]}));
-    assert_eq!(allowed.describe(), "cargo check");
+    assert_eq!(allowed.target().as_deref(), Some("cargo check"));
     for arguments in [
         json!({"program":"cargo","args":["check && echo"]}),
         json!({"program":"cargo","args":["check","--config"]}),
@@ -258,4 +258,69 @@ fn schemas_declare_every_property_required() {
             params["properties"].as_object().unwrap().len()
         );
     }
+}
+
+#[test]
+fn git_diff_command_includes_all_agents_md_hardening_flags() {
+    let (program, args) = process::allowed_command(&call(
+        "run_command",
+        json!({"program":"git","args":["diff","--stat"]}),
+    ))
+    .expect("git diff --stat allowlisted");
+    assert_eq!(program, "git");
+    let joined = args.join(" ");
+    for required in [
+        "--no-optional-locks",
+        "--no-pager",
+        "core.fsmonitor=false",
+        "core.hooksPath=",
+        "diff.autoRefreshIndex=false",
+        "safe.bareRepository=explicit",
+        "protocol.allow=never",
+        "hook.post-index-change.enabled=false",
+        "diff.external=",
+        "--no-ext-diff",
+        "--no-textconv",
+    ] {
+        assert!(
+            joined.contains(required),
+            "missing required git hardening flag `{required}` in `{joined}`"
+        );
+    }
+}
+
+#[test]
+fn git_status_command_includes_all_global_hardening_flags() {
+    let (program, args) = process::allowed_command(&call(
+        "run_command",
+        json!({"program":"git","args":["status","--short"]}),
+    ))
+    .expect("git status --short allowlisted");
+    assert_eq!(program, "git");
+    let joined = args.join(" ");
+    for required in [
+        "--no-optional-locks",
+        "--no-pager",
+        "core.fsmonitor=false",
+        "core.hooksPath=",
+        "diff.autoRefreshIndex=false",
+        "safe.bareRepository=explicit",
+        "protocol.allow=never",
+        "hook.post-index-change.enabled=false",
+        "diff.external=",
+    ] {
+        assert!(
+            joined.contains(required),
+            "missing required git global hardening flag `{required}` in `{joined}`"
+        );
+    }
+}
+
+#[test]
+fn windows_rename_backoff_table_matches_adr013() {
+    assert_eq!(files::WIN_RENAME_RETRY_BACKOFF_MS, [10, 20, 30, 40]);
+    assert!(files::is_retryable_win_rename_code(Some(5)));
+    assert!(files::is_retryable_win_rename_code(Some(32)));
+    assert!(!files::is_retryable_win_rename_code(Some(2)));
+    assert!(!files::is_retryable_win_rename_code(None));
 }

@@ -50,6 +50,15 @@ pub struct SceneBuilder {
     pub(crate) cursor_visible: bool,
     pub(crate) scale_factor: f32,
     pub(crate) welcome_motion: Option<(f32, [f32; 8])>,
+    #[cfg(feature = "agents")]
+    pub(crate) agent_heights_scratch: Vec<f32>,
+    #[cfg(feature = "agents")]
+    pub(crate) agent_draft_rows: Vec<core::ops::Range<usize>>,
+    /// Linhas quebradas devolvidas pelo painel, prontas para o próximo quadro.
+    #[cfg(feature = "agents")]
+    pub(crate) agent_rows: Vec<Vec<core::ops::Range<usize>>>,
+    #[cfg(feature = "agents")]
+    pub(crate) agent_title: String,
 }
 
 impl Default for SceneBuilder {
@@ -72,6 +81,14 @@ impl SceneBuilder {
             cursor_visible: true,
             scale_factor: 1.0,
             welcome_motion: None,
+            #[cfg(feature = "agents")]
+            agent_heights_scratch: Vec::with_capacity(64),
+            #[cfg(feature = "agents")]
+            agent_draft_rows: Vec::with_capacity(16),
+            #[cfg(feature = "agents")]
+            agent_rows: Vec::with_capacity(8),
+            #[cfg(feature = "agents")]
+            agent_title: String::new(),
         }
     }
 
@@ -118,6 +135,27 @@ impl SceneBuilder {
         text: &mut TextSystem,
         subpixel_lcd: bool,
     ) -> (&[QuadInstance], &[GlyphInstance]) {
+        self.build_with(
+            frame,
+            #[cfg(feature = "agents")]
+            None,
+            text,
+            subpixel_lcd,
+        );
+        (&self.quads, &self.glyphs)
+    }
+
+    /// Monta a mesma cena com o painel de Agentes, quando aberto, sob os overlays.
+    pub(crate) fn build_with(
+        &mut self,
+        frame: &RenderFrame,
+        #[cfg(feature = "agents")] mut agents: Option<(
+            &koda_agent_ui::View,
+            &mut crate::AgentPaintFeedback,
+        )>,
+        text: &mut TextSystem,
+        subpixel_lcd: bool,
+    ) {
         self.quads.clear();
         self.glyphs.clear();
         self.overlay_occluders.clear();
@@ -135,6 +173,10 @@ impl SceneBuilder {
             && !tip.bounds.is_empty()
         {
             self.overlay_occluders.push(tip.bounds);
+        }
+        #[cfg(feature = "agents")]
+        if let Some((view, _)) = &agents {
+            self.cover_with_agents(view, frame);
         }
 
         // 0. Barra lateral ortogonal do Explorador de Arquivos (`SidebarDock` — mesmos 2 draw calls).
@@ -205,7 +247,12 @@ impl SceneBuilder {
         // 4b. Barra superior (menus e ações frequentes).
         if let Some(ref bar) = frame.top_bar {
             self.emit_top_bar(bar, &frame.chrome, text, subpixel_lcd);
-            self.emit_agent_launcher(bar, text, subpixel_lcd);
+            #[cfg(feature = "agents")]
+            self.emit_agent_launcher(bar, text, agents.as_ref().map(|(view, _)| *view));
+        }
+        #[cfg(feature = "agents")]
+        if let Some((view, feedback)) = agents.as_mut() {
+            self.emit_agents(view, feedback, frame, text, subpixel_lcd);
         }
 
         // 5. Overlays flutuantes (Find/Replace, Picker, Completion, Hover, SignatureHelp, Rename, FileOpPrompt).
@@ -257,8 +304,6 @@ impl SceneBuilder {
         if let Some(ref tip) = frame.tooltip {
             self.emit_tooltip(tip, text, subpixel_lcd);
         }
-
-        (&self.quads, &self.glyphs)
     }
 
     /// Constrói a cena, envia patches pendentes do atlas e submete o frame ao [`SurfaceBackend`].
@@ -309,7 +354,7 @@ impl SceneBuilder {
         let metrics = text.metrics();
 
         // 2. Destaque de linha ativa e números de linha no gutter.
-        for row in &pane.rows {
+        for (index, row) in pane.rows.iter().enumerate() {
             // A faixa da linha ativa atravessa calha e código como uma peça só.
             let row_x = if pane.gutter_rect.is_empty() {
                 pane.text_rect.x
@@ -322,7 +367,8 @@ impl SceneBuilder {
                 pane.text_rect.right() - row_x,
                 pane.text_rect.height,
             );
-            if row.is_active_line
+            let review = pane.review_rows.contains(&row.logical_row);
+            if (row.is_active_line || review)
                 && let Some(clipped) = clip_rect(
                     Rect::new(row_x, row.y, row_area.width, row.height),
                     row_area,
@@ -333,7 +379,11 @@ impl SceneBuilder {
                     clipped.y,
                     clipped.width,
                     clipped.height,
-                    pane.active_line_bg,
+                    if review {
+                        pane.review_bg
+                    } else {
+                        pane.active_line_bg
+                    },
                 ));
             }
 
@@ -342,7 +392,15 @@ impl SceneBuilder {
             if row.wrap_subrow == 0 && !pane.gutter_rect.is_empty() {
                 let fold_slots = compute_gutter_slots(chrome, pane.gutter_rect);
                 self.scratch_left.clear();
-                let _ = write!(self.scratch_left, "{}", row.logical_row.saturating_add(1));
+                if let Some(&pair) = pane.diff_numbers.get(index) {
+                    crate::diff_scene::write_diff_numbers(
+                        &mut self.scratch_left,
+                        pair,
+                        pane.diff_digits,
+                    );
+                } else {
+                    let _ = write!(self.scratch_left, "{}", row.logical_row.saturating_add(1));
+                }
 
                 let style = FontStyleKey::code(row.is_active_line);
                 let color = if row.is_active_line {
@@ -389,6 +447,9 @@ impl SceneBuilder {
         }
 
         // 2b. Marcadores de diff Git na calha (barras sólidas Added/Modified + triângulo SDF Deleted).
+        self.emit_navigation(pane, text, subpixel_lcd);
+        self.emit_line_fills(pane);
+        self.emit_diff_bars(pane, text, subpixel_lcd);
         if !pane.git_gutter_markers.is_empty() && !pane.gutter_rect.is_empty() {
             for marker in &pane.git_gutter_markers {
                 if let Some(clipped) = clip_rect(marker.rect, pane.gutter_rect) {

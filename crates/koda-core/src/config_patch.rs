@@ -22,12 +22,18 @@ pub enum ConfigSettingPatch {
     TabSize(u8),
     /// `[editor] word_wrap = <bool>`
     WordWrap(bool),
+    /// Show the minimap in the editor.
+    Minimap(bool),
+    /// Show the path and active declaration.
+    Breadcrumbs(bool),
     /// `[format] on_save = <bool>`
     FormatOnSave(bool),
     /// `[editor] cursor_blink = <bool>`
     CursorBlink(bool),
     /// `[editor] smooth_scroll = <bool>`
     SmoothScroll(bool),
+    /// `[editor] reduced_motion = <bool>`
+    ReducedMotion(bool),
     /// `[editor] language = "auto" | "<tag>"`
     Language(Option<Lang>),
     /// `[tabs] width = "<name>"`
@@ -57,10 +63,13 @@ impl ConfigSettingPatch {
             Self::Theme(_) => ("editor", "theme"),
             Self::FontSizePx(_) => ("font", "size"),
             Self::TabSize(_) => ("editor", "tab_size"),
+            Self::Minimap(_) => ("editor", "minimap"),
+            Self::Breadcrumbs(_) => ("editor", "breadcrumbs"),
             Self::WordWrap(_) => ("editor", "word_wrap"),
             Self::FormatOnSave(_) => ("format", "on_save"),
             Self::CursorBlink(_) => ("editor", "cursor_blink"),
             Self::SmoothScroll(_) => ("editor", "smooth_scroll"),
+            Self::ReducedMotion(_) => ("editor", "reduced_motion"),
             Self::Language(_) => ("editor", "language"),
             Self::TabWidth(_) => ("tabs", "width"),
             Self::TabClose(_) => ("tabs", "close_button"),
@@ -91,10 +100,13 @@ impl ConfigSettingPatch {
             Self::TabWidth(v) => format_compact!("\"{}\"", v.as_str()),
             Self::TabClose(v) => format_compact!("\"{}\"", v.as_str()),
             Self::TabHighlight(v) => format_compact!("\"{}\"", v.as_str()),
-            Self::WordWrap(b)
+            Self::Minimap(b)
+            | Self::Breadcrumbs(b)
+            | Self::WordWrap(b)
             | Self::FormatOnSave(b)
             | Self::CursorBlink(b)
             | Self::SmoothScroll(b)
+            | Self::ReducedMotion(b)
             | Self::StatusBarVisible(b)
             | Self::TabIcons(b)
             | Self::TabCompact(b)
@@ -409,5 +421,16 @@ size = 14.0             # default size
         let cfg = parse_editor_config_toml(&out).config.expect("valid");
         assert_eq!(cfg.font_size_px, 18.0);
         assert_eq!(cfg.theme, ThemePreset::Vesper);
+    }
+
+    #[test]
+    fn config_patch_updates_reduced_motion_surgically() {
+        let out = patch_config_toml(
+            "[editor]\ntheme = \"dark\"\n",
+            &[ConfigSettingPatch::ReducedMotion(true)],
+        )
+        .expect("valid reduced_motion patch");
+        let cfg = parse_editor_config_toml(&out).config.expect("valid");
+        assert!(cfg.reduced_motion);
     }
 }
