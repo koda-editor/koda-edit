@@ -1,6 +1,7 @@
 # Nota Arquitetural — Migração Futura de `site/` para Repositório Dedicado (`koda-site`)
 
 - **Data:** 2026-12-30
+- **Status:** concluída em 2026-12-30. O site está em [`koda-editor/koda-site`](https://github.com/koda-editor/koda-site); o texto abaixo registra a decisão original.
 - **Contexto:** PRs #9 a #14 (`feat/koda-site` até `feat/site-scroll-wave`) introduzem uma landing page bilíngue estática (`site/`), fontes `.woff2`, testes Playwright (`tests/site/`) e Selenium/Safari (`.github/workflows/site.yml`), originalmente empilhados sobre a branch de Koda Agents (`feat/agents-and-editor-ui`).
 
 ## Decisão Registrada

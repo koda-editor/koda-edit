@@ -1,10 +1,35 @@
+<p align="center"><img src="packaging/icons/koda.svg" alt="Koda" width="96"></p>
+
 # koda-edit
+
+[![CI](https://github.com/koda-editor/koda-edit/actions/workflows/ci.yml/badge.svg)](https://github.com/koda-editor/koda-edit/actions/workflows/ci.yml)
 
 Um editor de texto e código open-source, extremamente leve, modular e *privacy-first*, construído em Rust sobre uma *Text Engine* headless de alta performance (**`koda-text`**), com frontends nativos GPU (**`koda`**) e Terminal (**`koda-tui`**).
 
 ---
 
+## Experimentar
+
+Ainda não há instalador. Com Git e [Rust](https://rustup.rs):
+
+```bash
+git clone https://github.com/koda-editor/koda-edit
+cd koda-edit
+cargo run --release --locked -p koda-app --bin koda   # janela
+cargo run --release --locked -p koda-tui              # terminal
+```
+
+Atalhos, edição, diff, execução e extensões estão em [docs/fluxos-do-editor.md](docs/fluxos-do-editor.md).
+
+---
+
 ## Agents no desktop
+
+Os Agents são opcionais. Para incluí-los, compile a janela com `--features agents`:
+
+```bash
+cargo run --release --locked -p koda-app --bin koda --features agents
+```
 
 Abra **AI** na barra lateral ou use **Ctrl+Shift+I**. O [guia de Koda Agents](docs/AGENTS-IA.md) explica como configurar um modelo local ou uma API, anexar contexto e revisar mudanças. A abertura do editor não inicia inferência nem baixa pesos.
 
@@ -46,7 +71,7 @@ compact = false
 
 ---
 
-## Arquitetura do Workspace (12 Crates)
+## Arquitetura do Workspace (16 Crates)
 
 ```text
 koda-edit/
@@ -67,9 +92,13 @@ koda-edit/
 │   ├── koda-runtime/          # Workers OS + SessionDriver<H: UiHost> monomorfizado + ClipboardPort reativa + TrashAdapter/PluginEngineFactory
 │   ├── koda-render/           # Backend GPU wgpu (2 draw calls + SDF) e pilha tipográfica sob demanda (fontique/harfrust/skrifa/zeno/etagere)
 │   ├── koda-app/              # Executável Desktop (`koda`): winit, clipboard nativo (Win32/Wayland+X11/macOS), trash e wasmi
+│   ├── koda-models/           # Opcional (`agents`): catálogo de modelos, armazenamento e HTTP bloqueante (`ureq`)
+│   ├── koda-agent-tools/      # Opcional (`agents`): ferramentas do workspace, Git endurecido e aprovação explícita
+│   ├── koda-agents/           # Opcional (`agents`): sessões e workers dos agentes
+│   ├── koda-agent-ui/         # Opcional (`agents`): estado do painel, sem renderização
 │   └── koda-tui/              # Executável Terminal (`koda-tui`): termina 0.4.0, CellGrid 24 B, OSC 5522/52 (sem trash/wasmi/wgpu)
 └── docs/
-    ├── architecture/          # ADRs (ADR-001 a ADR-013)
+    ├── architecture/          # ADRs (ADR-001 a ADR-014)
     ├── audits/                # Auditorias arquiteturais e planos de refatoração
     └── benchmarks/            # Relatórios de linha de base por fase
 ```
@@ -108,6 +137,7 @@ koda-edit/
 - [ADR-011](docs/architecture/ADR-011-two-tier-clipboard-and-delayed-rendering.md) — Clipboard em Duas Camadas, Delayed Rendering e Streaming
 - [ADR-012](docs/architecture/ADR-012-modular-decomposition-and-session-driver.md) — Decomposição Modular, `SessionDriver<H: UiHost>`, `koda-process` e Blindagem Cargo
 - [ADR-013](docs/architecture/ADR-013-daily-workflow-dialogs-sessions-and-workspace-search.md) — Fechamento do Ciclo de Uso Diário: Diálogos Nativos, Sessões (`KODASESS v1`), Busca Global e CLI
+- [ADR-014](docs/architecture/ADR-014-optional-koda-agents.md) — Koda Agents Opcional, Isolamento de Renderização e Política Low-End
 
 Consulte [AGENTS.md](AGENTS.md) para a governança obrigatória completa.
 
@@ -123,6 +153,19 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo tree -p koda-tui
 ```
+
+Com o painel de Agents, que a CI ainda não compila:
+
+```bash
+cargo clippy -p koda-app -p koda-render --features koda-app/agents --all-targets -- -D warnings
+cargo test -p koda-app -p koda-render --features koda-app/agents
+```
+
+---
+
+## Origem
+
+Este repositório continua o [`daniyusk/koda-edit`](https://github.com/daniyusk/koda-edit), com o histórico completo. Os PRs que estavam abertos lá já fazem parte da `main`: veja [docs/origem-dos-prs.md](docs/origem-dos-prs.md). A página do projeto fica em [`koda-site`](https://github.com/koda-editor/koda-site).
 
 ---
 
